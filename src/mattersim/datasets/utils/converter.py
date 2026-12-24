@@ -21,6 +21,7 @@ from tqdm import tqdm
 from mattersim.datasets.utils.radius_graph_pbc import radius_graph_pbc_efficient
 from mattersim.datasets.utils.threebody_indices import compute_threebody as _compute_threebody
 from mattersim.datasets.utils.threebody_indices_torch import compute_threebody_torch
+from mattersim.utils.device_utils import get_default_device
 
 # Ensure the warning is only shown once
 warnings.filterwarnings("once", category=UserWarning)
@@ -413,9 +414,7 @@ class BatchGraphConverter:
         self.threebody_cutoff = threebody_cutoff
         self.has_threebody = has_threebody
         if device is None:
-            self.device = torch.device(
-                "cuda" if torch.cuda.is_available() else "cpu"
-            )
+            self.device = torch.device(get_default_device())
         elif isinstance(device, str):
             self.device = torch.device(device)
         else:

@@ -12,6 +12,7 @@ from ase import Atoms
 from torch_runstats.scatter import scatter_mean
 
 from mattersim.datasets.utils.regressor import solver
+from mattersim.utils.device_utils import get_default_device
 
 DATA_INDEX = {
     "total_energy": 0,
@@ -41,7 +42,7 @@ class AtomScaling(nn.Module):
         trainable_scale: bool = False,
         trainable_shift: bool = False,
         verbose: bool = False,
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         **kwargs,
     ):
         """
@@ -67,6 +68,8 @@ class AtomScaling(nn.Module):
             init_shift (torch.Tensor or float)
         """
         super().__init__()
+        if device is None:
+            device = get_default_device()
 
         self.max_z = max_z
         self.device = device

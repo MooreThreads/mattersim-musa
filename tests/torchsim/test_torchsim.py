@@ -10,12 +10,18 @@ import torch_sim as ts
 from mattersim.forcefield.potential import Potential
 from mattersim.torchsim.graph_construction import _normalize_nonperiodic_systems
 from mattersim.torchsim.torchsim_wrapper import TorchSimWrapper
-
-requires_gpu = pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="CUDA not available"
+from mattersim.utils.device_utils import (
+    get_default_device,
+    is_cuda_available,
+    is_musa_available,
 )
 
-DEVICE: Literal["cpu", "cuda"] = "cuda" if torch.cuda.is_available() else "cpu"
+requires_gpu = pytest.mark.skipif(
+    not (is_cuda_available() or is_musa_available()),
+    reason="CUDA/MUSA GPU not available",
+)
+
+DEVICE: Literal["cpu", "cuda", "musa"] = get_default_device()
 
 
 # ---------------------------------------------------------------------------

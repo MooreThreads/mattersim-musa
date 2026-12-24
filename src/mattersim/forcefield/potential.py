@@ -25,6 +25,15 @@ from torchmetrics import MeanMetric
 
 from mattersim.datasets.utils.build import build_dataloader
 from mattersim.forcefield.m3gnet.m3gnet import M3Gnet
+from mattersim.utils.device_utils import (
+    empty_cache,
+    get_default_device,
+    is_cuda_available,
+    is_mps_available,
+    is_musa_available,
+    musa_safe_bmm,
+    musa_safe_matvec,
+)
 from mattersim.utils.download_utils import download_checkpoint
 from mattersim.utils.logger_utils import get_logger
 
@@ -43,7 +52,7 @@ class Potential(nn.Module):
         optimizer=None,
         scheduler: str = "StepLR",
         ema=None,
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         allow_tf32=False,
         **kwargs,
     ):
@@ -82,7 +91,10 @@ class Potential(nn.Module):
             )
         else:
             raise NotImplementedError
-        torch.backends.cuda.matmul.allow_tf32 = allow_tf32
+        if device is None:
+            device = get_default_device()
+        if is_cuda_available():
+            torch.backends.cuda.matmul.allow_tf32 = allow_tf32
         self.device = device
         self.to(device)
 
@@ -306,7 +318,7 @@ class Potential(nn.Module):
                     )
                     del train_dataloader
                     del train_data
-                    torch.cuda.empty_cache()
+                    empty_cache(self.device)
             else:
                 metric = self.train_one_epoch(
                     dataloader,
@@ -798,15 +810,15 @@ class Potential(nn.Module):
                     input["atom_pos"].requires_grad_(True)
                 if include_stresses is True:
                     strain.requires_grad_(True)
-                    input["cell"] = torch.matmul(
+                    eye3 = torch.eye(3, device=self.device, dtype=strain.dtype)[None, ...]
+                    input["cell"] = musa_safe_bmm(
                         input["cell"],
-                        (torch.eye(3, device=self.device)[None, ...] + strain),
+                        eye3 + strain,
                     )
                     strain_augment = strain[input["batch"]]
-                    input["atom_pos"] = torch.einsum(
-                        "bi, bij -> bj",
+                    input["atom_pos"] = musa_safe_matvec(
                         input["atom_pos"],
-                        (torch.eye(3, device=self.device)[None, ...] + strain_augment),
+                        eye3 + strain_augment,
                     )
                     volume = torch.linalg.det(input["cell"])
 
@@ -896,10 +908,12 @@ class Potential(nn.Module):
         load_path: str = None,
         *,
         model_name: str = "m3gnet",
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         load_training_state: bool = True,
         **kwargs,
     ):
+        if device is None:
+            device = get_default_device()
         if model_name.lower() != "m3gnet":
             raise NotImplementedError
 
@@ -1005,11 +1019,13 @@ class Potential(nn.Module):
         load_path: str = None,
         *,
         model_name: str = "m3gnet",
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         args: Dict = None,
         load_training_state: bool = True,
         **kwargs,
     ):
+        if device is None:
+            device = get_default_device()
         if model_name.lower() != "m3gnet":
             raise NotImplementedError
 
@@ -1118,13 +1134,17 @@ class Potential(nn.Module):
         return self.description
 
 
-def batch_to_dict(graph_batch, model_type="m3gnet", device="cuda"):
+def batch_to_dict(graph_batch, model_type="m3gnet", device=None):
+    if device is None:
+        device = get_default_device()
     if model_type == "m3gnet":
-        if not torch.cuda.is_available() and device != "cpu":
-            if not (
-                hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-            ):
-                device = "cpu"
+        target_device = torch.device(device)
+        if target_device.type == "cuda" and not is_cuda_available():
+            device = get_default_device() if is_musa_available() else ("mps" if is_mps_available() else "cpu")
+        elif target_device.type == "musa" and not is_musa_available():
+            device = get_default_device()
+        elif target_device.type == "mps" and not is_mps_available():
+            device = "cpu"
         target_device = torch.device(device)
         src_device = graph_batch.atom_pos.device
         already_on_device = src_device.type == target_device.type
@@ -1172,7 +1192,7 @@ class MatterSimCalculator(Calculator):
         args_dict: dict = {},
         compute_stress: bool = True,
         stress_weight: float = GPa,
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         batch_converter: bool = False,
         direct_graph: bool = False,
         compile: bool = False,
@@ -1201,6 +1221,8 @@ class MatterSimCalculator(Calculator):
             **kwargs:
         """
         super().__init__(**kwargs)
+        if device is None:
+            device = get_default_device()
 
         # Validate dtype early, before loading the model
         _dtype_map = {
@@ -1286,7 +1308,7 @@ class MatterSimCalculator(Calculator):
         load_path: str = None,
         *,
         model_name: str = "m3gnet",
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         args: Dict = None,
         load_training_state: bool = True,
         args_dict: dict = {},
@@ -1294,6 +1316,8 @@ class MatterSimCalculator(Calculator):
         stress_weight: float = GPa,
         **kwargs,
     ):
+        if device is None:
+            device = get_default_device()
         potential = Potential.load(
             load_path=load_path,
             model_name=model_name,

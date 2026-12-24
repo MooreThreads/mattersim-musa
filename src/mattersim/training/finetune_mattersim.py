@@ -14,6 +14,12 @@ from mattersim.datasets.utils.build import build_dataloader
 from mattersim.forcefield.m3gnet.scaling import AtomScaling
 from mattersim.forcefield.potential import Potential
 from mattersim.utils.atoms_utils import AtomsAdaptor
+from mattersim.utils.device_utils import (
+    get_default_device,
+    get_distributed_backend,
+    is_gpu_device,
+    set_device,
+)
 from mattersim.utils.logger_utils import get_logger
 
 logger = get_logger()
@@ -21,10 +27,7 @@ local_rank = int(os.environ["LOCAL_RANK"])
 
 
 def main(args):
-    if args.device == "cuda":
-        torch.distributed.init_process_group(backend="nccl")
-    else:
-        torch.distributed.init_process_group(backend="gloo")
+    torch.distributed.init_process_group(backend=get_distributed_backend(args.device))
     args_dict = vars(args)
     if args.wandb and local_rank == 0:
         wandb_api_key = (
@@ -51,8 +54,8 @@ def main(args):
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
 
-    if args.device == "cuda":
-        torch.cuda.set_device(local_rank)
+    if is_gpu_device(args.device):
+        set_device(local_rank, args.device)
 
     if args.train_data_path.endswith(".pkl"):
         with open(args.train_data_path, "rb") as f:
@@ -76,7 +79,7 @@ def main(args):
         forces,
         stresses,
         shuffle=True,
-        pin_memory=(args.device == "cuda"),
+        pin_memory=is_gpu_device(args.device),
         is_distributed=True,
         **args_dict,
     )
@@ -113,7 +116,7 @@ def main(args):
             energies,
             forces,
             stresses,
-            pin_memory=(args.device == "cuda"),
+            pin_memory=is_gpu_device(args.device),
             is_distributed=True,
             **args_dict,
         )
@@ -129,7 +132,7 @@ def main(args):
     if args.re_normalize:
         potential.model.set_normalizer(scale)
 
-    if args.device == "cuda":
+    if is_gpu_device(args.device):
         potential.model = torch.nn.parallel.DistributedDataParallel(potential.model)
     torch.distributed.barrier()
 
@@ -180,7 +183,7 @@ if __name__ == "__main__":
         default=10,
         help="save checkpoint every ckpt_interval epochs",
     )
-    parser.add_argument("--device", type=str, default="cuda")
+    parser.add_argument("--device", type=str, default=get_default_device())
 
     # model parameters
     parser.add_argument("--cutoff", type=float, default=5.0, help="cutoff radius")

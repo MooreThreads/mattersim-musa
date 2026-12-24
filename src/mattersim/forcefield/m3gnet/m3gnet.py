@@ -15,6 +15,12 @@ from .modules import (  # noqa: F501
 )
 from .modules.scatter import scatter_sum
 from .scaling import AtomScaling
+from mattersim.utils.device_utils import (
+    get_default_device,
+    musa_safe_acos,
+    musa_safe_clamp,
+    musa_safe_matvec,
+)
 
 
 class M3Gnet(nn.Module):
@@ -29,13 +35,15 @@ class M3Gnet(nn.Module):
         max_l: int = 4,
         max_n: int = 4,
         cutoff: float = 5.0,
-        device: str = "cuda" if torch.cuda.is_available() else "cpu",
+        device: str = None,
         max_z: int = 94,
         threebody_cutoff: float = 4.0,
         gradient_checkpointing: bool = False,
         **kwargs,
     ):
         super().__init__()
+        if device is None:
+            device = get_default_device()
         self.rbf = SmoothBesselBasis(r_max=cutoff, max_n=max_n)
         self.sbf = SphericalBasisLayer(max_n=max_n, max_l=max_l, cutoff=cutoff)
         self.edge_encoder = MLP(
@@ -94,7 +102,7 @@ class M3Gnet(nn.Module):
         edge_batch = batch[edge_index[0]]
         edge_vector = pos[edge_index[0]] - (
             pos[edge_index[1]]
-            + torch.einsum("bi, bij->bj", pbc_offsets, cell[edge_batch])
+            + musa_safe_matvec(pbc_offsets, cell[edge_batch])
         )
         edge_length = torch.linalg.norm(edge_vector, dim=1)
         vij = edge_vector[three_body_indices[:, 0].clone()]
@@ -103,7 +111,7 @@ class M3Gnet(nn.Module):
         rik = edge_length[three_body_indices[:, 1].clone()]
         cos_jik = torch.sum(vij * vik, dim=1) / (rij * rik)
         # eps = 1e-7 avoid nan in torch.acos function
-        cos_jik = torch.clamp(cos_jik, min=-1.0 + 1e-7, max=1.0 - 1e-7)
+        cos_jik = musa_safe_clamp(cos_jik, min_val=-1.0 + 1e-7, max_val=1.0 - 1e-7)
         triple_edge_length = rik.view(-1)
         edge_length = edge_length.unsqueeze(-1)
         atomic_numbers = atom_attr.squeeze(1).long()
@@ -113,7 +121,7 @@ class M3Gnet(nn.Module):
         edge_attr = self.rbf(edge_length.view(-1))
         edge_attr_zero = edge_attr  # e_ij^0
         edge_attr = self.edge_encoder(edge_attr)
-        three_basis = self.sbf(triple_edge_length, torch.acos(cos_jik))
+        three_basis = self.sbf(triple_edge_length, musa_safe_acos(cos_jik))
 
         # Main Loop - use gradient checkpointing if enabled to reduce memory
         # Note: checkpointing works in both training and eval mode

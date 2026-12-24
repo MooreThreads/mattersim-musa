@@ -121,7 +121,7 @@ def add_common_args(parser: argparse.ArgumentParser):
         "--device",
         type=str,
         default="cpu",
-        choices=["cpu", "cuda"],
+        choices=["cpu", "cuda", "musa"],
         help="Device to use for prediction. Default is cpu.",
     )
     parser.add_argument(

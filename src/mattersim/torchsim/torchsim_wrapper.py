@@ -12,6 +12,7 @@ from torch_sim.units import MetalUnits
 
 from mattersim.forcefield.potential import Potential
 from mattersim.torchsim.graph_construction import build_graph_from_simstate
+from mattersim.utils.device_utils import get_default_device
 
 LOG = logging.getLogger(__name__)
 
@@ -53,9 +54,7 @@ class TorchSimWrapper(ModelInterface):
         """
         super().__init__()
 
-        self._device = device or torch.device(
-            "cuda" if torch.cuda.is_available() else "cpu"
-        )
+        self._device = device or torch.device(get_default_device())
         if isinstance(self._device, str):
             self._device = torch.device(self._device)
 

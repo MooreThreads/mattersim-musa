@@ -13,6 +13,7 @@ from e3nn.math import soft_one_hot_linspace
 from torch import nn
 
 from mattersim.jit_compile_tools.jit import compile_mode
+from mattersim.utils.device_utils import musa_safe_sqrt
 
 
 class e3nn_basias(nn.Module):
@@ -159,10 +160,10 @@ class SmoothBesselBasis(nn.Module):
         for i in range(1, self.max_n):
             gn.append(
                 1
-                / torch.sqrt(self.dn[i])
+                / musa_safe_sqrt(self.dn[i])
                 * (
                     fnr[:, i]
-                    + torch.sqrt(self.en[0, i] / self.dn[i - 1]) * gn[-1]  # noqa: E501
+                    + musa_safe_sqrt(self.en[0, i] / self.dn[i - 1]) * gn[-1]  # noqa: E501
                 )
             )
         return torch.transpose(torch.stack(gn), 1, 0)

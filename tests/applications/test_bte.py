@@ -209,13 +209,16 @@ class TestBTEWorkflowRunStrict:
         Uses float64 on CUDA for tight tolerances; falls back to
         float32 on MPS with relaxed tolerances (10%)."""
         from mattersim.forcefield import MatterSimCalculator
-
-        device = "cuda" if torch.cuda.is_available() else (
-            "mps" if hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-            else "cpu"
+        from mattersim.utils.device_utils import (
+            get_default_device,
+            is_mps_available,
         )
+
+        device = get_default_device()
+        if device == "cpu" and is_mps_available():
+            device = "mps"
         if device == "cpu":
-            pytest.skip("No accelerator (CUDA/MPS) available")
+            pytest.skip("No accelerator (CUDA/MUSA/MPS) available")
 
         use_f64 = device != "mps"
         dtype = "float64" if use_f64 else "float32"

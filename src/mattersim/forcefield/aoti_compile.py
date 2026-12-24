@@ -46,6 +46,7 @@ from torch.export.dynamic_shapes import Dim
 from mattersim.__version__ import __version__
 from mattersim.datasets.utils.build import build_dataloader
 from mattersim.forcefield.m3gnet.m3gnet import M3Gnet
+from mattersim.utils.device_utils import empty_cache, get_default_device, is_gpu_device
 from mattersim.forcefield.potential import batch_to_dict
 
 logger = logging.getLogger(__name__)
@@ -147,9 +148,11 @@ class M3GNetForAOTI(nn.Module):
         self,
         m3gnet: M3Gnet,
         settings: AOTISettings,
-        device: str = "cuda",
+        device: str = None,
     ):
         super().__init__()
+        if device is None:
+            device = get_default_device()
         self.m3gnet = m3gnet
         self._device = device
         self._settings = settings
@@ -344,7 +347,7 @@ def compile_m3gnet_aoti(
     m3gnet: M3Gnet,
     *,
     version: str,
-    device: str = "cuda",
+    device: str = None,
     settings: AOTISettings = AOTISettings(enabled=True),
 ) -> str:
     """Compile an M3Gnet model to an AOTI .pt2 package.
@@ -360,6 +363,8 @@ def compile_m3gnet_aoti(
     Returns:
         Path to the compiled .pt2 package.
     """
+    if device is None:
+        device = get_default_device()
     cache_path = _get_cache_path(
         version,
         device,
@@ -417,8 +422,8 @@ def compile_m3gnet_aoti(
     )
 
     logger.info(f"AOTI compiled model saved to: {cache_path}")
-    if torch.cuda.is_available() and "cuda" in str(device):
-        torch.cuda.empty_cache()
+    if is_gpu_device(device):
+        empty_cache(device)
     return cache_path
 
 

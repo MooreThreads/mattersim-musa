@@ -7,21 +7,24 @@ from ase import Atoms
 from ase.build import bulk
 
 
+from mattersim.utils.device_utils import (
+    get_available_devices,
+    get_default_device,
+    is_mps_available,
+)
+
+
 def available_devices():
     """Return all available torch devices on this machine."""
-    devices = ["cpu"]
-    if torch.cuda.is_available():
-        devices.append("cuda")
-    if torch.backends.mps.is_available():
-        devices.append("mps")
-    return devices
+    return get_available_devices()
 
 
 def best_device():
     """Return the fastest available device."""
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
+    default = get_default_device()
+    if default != "cpu":
+        return default
+    if is_mps_available():
         return "mps"
     return "cpu"
 

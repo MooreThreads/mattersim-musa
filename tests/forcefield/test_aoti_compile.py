@@ -22,9 +22,15 @@ from mattersim.forcefield.aoti_compile import (
     _model_fingerprint,
 )
 from mattersim.forcefield.potential import batch_to_dict
+from mattersim.utils.device_utils import (
+    get_default_device,
+    is_cuda_available,
+    is_musa_available,
+)
 
 requires_gpu = pytest.mark.skipif(
-    not torch.cuda.is_available(), reason="CUDA not available"
+    not (is_cuda_available() or is_musa_available()),
+    reason="CUDA/MUSA GPU not available",
 )
 
 # Number of three-body terms in the compile-time example
@@ -88,7 +94,9 @@ def mattersim_potential_aoti():
     from mattersim.forcefield.potential import Potential
     from mattersim.torchsim.model_loading import _apply_aoti
 
-    potential = Potential.from_checkpoint(device="cuda", load_training_state=False)
+    potential = Potential.from_checkpoint(
+        device=get_default_device(), load_training_state=False
+    )
     _apply_aoti(potential, AOTISettings(enabled=True))
     return potential
 
@@ -283,7 +291,7 @@ class TestAOTIMatchesEager:
             ("aoti", mattersim_potential_aoti),
         ):
             graph_batch = next(iter(self._dataloader(atoms, potential)))
-            input_dict = batch_to_dict(graph_batch, device="cuda")
+            input_dict = batch_to_dict(graph_batch, device=get_default_device())
             if name == "aoti" and cell_layout == "transposed_view":
                 input_dict["cell"] = input_dict["cell"].mT.contiguous().mT
                 assert not input_dict["cell"].is_contiguous()

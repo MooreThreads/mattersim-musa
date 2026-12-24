@@ -10,6 +10,7 @@ import torch.nn as nn
 
 from .layers import GatedMLP, LinearLayer, SigmoidLayer, SwishLayer
 from .scatter import scatter_sum
+from mattersim.utils.device_utils import musa_safe_clamp
 
 
 def polynomial(r: torch.Tensor, cutoff: float) -> torch.Tensor:
@@ -24,7 +25,7 @@ def polynomial(r: torch.Tensor, cutoff: float) -> torch.Tensor:
     """
     ratio = torch.div(r, cutoff)
     result = 1 - 6 * torch.pow(ratio, 5) + 15 * torch.pow(ratio, 4) - 10 * torch.pow(ratio, 3)
-    return torch.clamp(result, min=0.0)
+    return musa_safe_clamp(result, min_val=0.0)
 
 
 class ThreeDInteraction(nn.Module):

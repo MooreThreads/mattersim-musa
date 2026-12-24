@@ -122,12 +122,16 @@ class MatterSimMLIAP(MLIAPUnified):  # type: ignore[misc]
     def _initialize_device(self, data) -> None:  # type: ignore[no-untyped-def]
         # Detect device from LAMMPS data tensors (Kokkos puts them on GPU)
         device_tensor = torch.as_tensor(data.elems)
-        device = device_tensor.device if device_tensor.is_cuda else torch.device("cpu")
+        device = (
+            device_tensor.device
+            if device_tensor.device.type in ("cuda", "musa")
+            else torch.device("cpu")
+        )
 
         self.device = device
         self.m3gnet_lammps = self.m3gnet_lammps.to(device)
 
-        if self._compile and device.type == "cuda":
+        if self._compile and device.type in ("cuda", "musa"):
             LOG.info("Compiling M3GNetLammps with torch.compile ...")
             self.m3gnet_lammps = torch.compile(self.m3gnet_lammps)
 

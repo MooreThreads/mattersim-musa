@@ -24,6 +24,11 @@ import torch.nn as nn
 
 from mattersim.forcefield.m3gnet.m3gnet import M3Gnet
 from mattersim.forcefield.m3gnet.modules.message_passing import polynomial
+from mattersim.utils.device_utils import (
+    musa_safe_acos,
+    musa_safe_clamp,
+    musa_safe_matvec,
+)
 
 
 class LammpsExchange(torch.autograd.Function):
@@ -108,7 +113,7 @@ class M3GnetLammps(nn.Module):
         edge_batch = batch[edge_index[0]]
         edge_vector = pos[edge_index[0]] - (
             pos[edge_index[1]]
-            + torch.einsum("bi, bij->bj", pbc_offsets, cell[edge_batch])
+            + musa_safe_matvec(pbc_offsets, cell[edge_batch])
         )
         edge_length = torch.linalg.norm(edge_vector, dim=1)
         vij = edge_vector[three_body_indices[:, 0]]
@@ -116,7 +121,7 @@ class M3GnetLammps(nn.Module):
         rij = edge_length[three_body_indices[:, 0]]
         rik = edge_length[three_body_indices[:, 1]]
         cos_jik = torch.sum(vij * vik, dim=1) / (rij * rik)
-        cos_jik = torch.clamp(cos_jik, min=-1.0 + 1e-7, max=1.0 - 1e-7)
+        cos_jik = musa_safe_clamp(cos_jik, min_val=-1.0 + 1e-7, max_val=1.0 - 1e-7)
         triple_edge_length = rik.view(-1)
         edge_length = edge_length.unsqueeze(-1)
         atomic_numbers = atom_attr.squeeze(1).long()
@@ -126,7 +131,7 @@ class M3GnetLammps(nn.Module):
         edge_attr = m.rbf(edge_length.view(-1))
         edge_attr_zero = edge_attr
         edge_attr = m.edge_encoder(edge_attr)
-        three_basis = m.sbf(triple_edge_length, torch.acos(cos_jik))
+        three_basis = m.sbf(triple_edge_length, musa_safe_acos(cos_jik))
 
         # --- Main loop: exchange → conv (inlined) → truncate ---
         for i, conv in enumerate(m.graph_conv):

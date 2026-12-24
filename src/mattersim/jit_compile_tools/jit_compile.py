@@ -18,6 +18,8 @@ import ase.data
 import numpy as np  # noqa: F401
 import torch
 
+from mattersim.utils.device_utils import is_gpu_device
+
 from .jit import script
 
 # Denote meta_data_keys
@@ -197,7 +199,7 @@ def deploy(
     # Deploy model with full information
     # Confirm its TorchScript
     assert isinstance(complied_model, torch.jit.ScriptModule)
-    if device != "cuda":
+    if not is_gpu_device(device):
         complied_model = complied_model.cpu()
 
     torch.jit.save(complied_model, deployed_model_name, _extra_files=metadata)

@@ -26,11 +26,19 @@ def test_version_available():
 
 def test_import_succeeds_without_pkg_resources():
     """Import must work when pkg_resources is absent (setuptools>=82, issue #140)."""
-    for mod_name in list(sys.modules):
-        if mod_name.startswith("mattersim"):
+    saved = {
+        k: v for k, v in sys.modules.items() if k == "mattersim" or k.startswith("mattersim.")
+    }
+    try:
+        for mod_name in list(saved):
             del sys.modules[mod_name]
 
-    with mock.patch.dict(sys.modules, {"pkg_resources": None}):
-        mod = importlib.import_module("mattersim.__version__")
-        assert isinstance(mod.__version__, str)
-        assert mod.__version__
+        with mock.patch.dict(sys.modules, {"pkg_resources": None}):
+            mod = importlib.import_module("mattersim.__version__")
+            assert isinstance(mod.__version__, str)
+            assert mod.__version__
+    finally:
+        for mod_name in list(sys.modules):
+            if mod_name == "mattersim" or mod_name.startswith("mattersim."):
+                del sys.modules[mod_name]
+        sys.modules.update(saved)

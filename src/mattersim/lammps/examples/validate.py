@@ -136,6 +136,9 @@ def recompute_with_potential(
     return energies, all_forces, all_stresses
 
 
+from mattersim.utils.device_utils import get_default_device
+
+
 @app.command()
 def validate(
     output_dir: Path = typer.Option(
@@ -143,7 +146,7 @@ def validate(
     ),
     version: str = typer.Option("mattersim-v1.0.0-5M", help="MatterSim version"),
     device: str = typer.Option(
-        "cuda" if torch.cuda.is_available() else "cpu",
+        get_default_device(),
         help="Device for Python recomputation",
     ),
     plot: bool = typer.Option(False, help="Save parity plots"),

@@ -3,6 +3,8 @@ from typing import Union
 
 import torch.nn as nn
 
+from mattersim.utils.device_utils import musa_safe_linear, musa_safe_sigmoid
+
 
 class LinearLayer(nn.Module):
     def __init__(
@@ -15,7 +17,7 @@ class LinearLayer(nn.Module):
         self.linear = nn.Linear(in_dim, out_dim, bias=bias)
 
     def forward(self, x):
-        return self.linear(x)
+        return musa_safe_linear(x, self.linear.weight, self.linear.bias)
 
 
 class SigmoidLayer(nn.Module):
@@ -33,7 +35,9 @@ class SigmoidLayer(nn.Module):
         self,
         x,
     ):
-        return self.sigmoid(self.linear(x))
+        return musa_safe_sigmoid(
+            musa_safe_linear(x, self.linear.weight, self.linear.bias)
+        )
 
 
 class SwishLayer(nn.Module):
@@ -51,8 +55,8 @@ class SwishLayer(nn.Module):
         self,
         x,
     ):
-        x = self.linear(x)
-        return x * self.sigmoid(x)
+        x = musa_safe_linear(x, self.linear.weight, self.linear.bias)
+        return x * musa_safe_sigmoid(x)
 
 
 class ReLULayer(nn.Module):
@@ -70,7 +74,7 @@ class ReLULayer(nn.Module):
         self,
         x,
     ):
-        return self.relu(self.linear(x))
+        return self.relu(musa_safe_linear(x, self.linear.weight, self.linear.bias))
 
 
 class GatedMLP(nn.Module):
